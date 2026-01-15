@@ -665,4 +665,367 @@ class FullTextSearchCompatibilityTest {
         // 실제 검증
         assertTrue(true, "호환성 요약 출력 완료")
     }
+
+    // ==================== 테스트 21: 검색 연산자 비교 ====================
+
+    @Test
+    @Order(21)
+    @DisplayName("검색 연산자 비교: MySQL Boolean vs ES simple_query_string")
+    fun `test search operators comparison`() {
+        println("""
+            
+            ╔══════════════════════════════════════════════════════════════════════════════════╗
+            ║          MySQL Boolean Mode vs Elasticsearch simple_query_string 연산자 비교     ║
+            ╠══════════════════════════════════════════════════════════════════════════════════╣
+            ║ 연산자      │ MySQL Boolean Mode        │ ES simple_query_string    │ 호환성   ║
+            ╠══════════════════════════════════════════════════════════════════════════════════╣
+            ║ AND         │ +word 또는 word1 word2    │ +word 또는 word1 + word2  │ ✅ 동일   ║
+            ║ OR          │ word1 word2               │ word1 | word2             │ ⚠️ 구문차이║
+            ║ NOT/제외    │ -word                     │ -word                     │ ✅ 동일   ║
+            ║ 와일드카드  │ word*                     │ word*                     │ ✅ 동일   ║
+            ║ 구문검색    │ "exact phrase"            │ "exact phrase"            │ ✅ 동일   ║
+            ║ 그룹화      │ (word1 word2)             │ (word1 | word2)           │ ⚠️ 구문차이║
+            ║ 필수포함    │ +word                     │ +word                     │ ✅ 동일   ║
+            ║ 가중치      │ >word <word               │ 지원 안함                 │ ❌ 불가   ║
+            ║ 근접검색    │ 지원 안함                 │ "word1 word2"~N           │ ❌ ES만   ║
+            ║ 퍼지검색    │ 지원 안함                 │ word~N                    │ ❌ ES만   ║
+            ╚══════════════════════════════════════════════════════════════════════════════════╝
+        """.trimIndent())
+        
+        assertTrue(true, "검색 연산자 비교표 출력 완료")
+    }
+
+    @Test
+    @Order(22)
+    @DisplayName("AND 연산자: MySQL '+word' vs ES '+word'")
+    fun `test AND operator comparison`() {
+        println("\n=== AND 연산자 비교 ===")
+        
+        // 테스트 케이스: Spring AND Boot
+        val testCases = listOf(
+            Triple("+Spring +Boot", "Spring + Boot", "Spring AND Boot"),
+            Triple("+데이터베이스 +설계", "데이터베이스 + 설계", "데이터베이스 AND 설계"),
+            Triple("+클라우드 +컴퓨팅", "클라우드 + 컴퓨팅", "클라우드 AND 컴퓨팅")
+        )
+        
+        var matchCount = 0
+        
+        for ((mysqlQuery, esQuery, description) in testCases) {
+            val mysqlResults = documentRepository.searchBooleanMode(mysqlQuery)
+            val esResults = documentESRepository.searchSimpleQueryString(esQuery)
+            
+            val mysqlTitles = mysqlResults.map { it.title }.toSet()
+            val esTitles = esResults.map { it.title }.toSet()
+            val isCompatible = mysqlTitles.isNotEmpty() && esTitles.isNotEmpty() && 
+                               mysqlTitles.intersect(esTitles).isNotEmpty()
+            
+            println("[$description]")
+            println("  MySQL '$mysqlQuery' → ${mysqlResults.size}건: ${mysqlResults.map { it.title }}")
+            println("  ES    '$esQuery' → ${esResults.size}건: ${esResults.map { it.title }}")
+            println("  호환성: ${if (isCompatible) "✅" else "❌"}")
+            println()
+            
+            if (isCompatible) matchCount++
+        }
+        
+        println("AND 연산자 호환율: $matchCount/${testCases.size}")
+    }
+
+    @Test
+    @Order(23)
+    @DisplayName("OR 연산자: MySQL 'word1 word2' vs ES 'word1 | word2'")
+    fun `test OR operator comparison`() {
+        println("\n=== OR 연산자 비교 ===")
+        
+        val testCases = listOf(
+            Triple("Spring Kotlin", "Spring | Kotlin", "Spring OR Kotlin"),
+            Triple("MySQL PostgreSQL", "MySQL | PostgreSQL", "MySQL OR PostgreSQL"),
+            Triple("AWS Azure GCP", "AWS | Azure | GCP", "AWS OR Azure OR GCP")
+        )
+        
+        var matchCount = 0
+        
+        for ((mysqlQuery, esQuery, description) in testCases) {
+            val mysqlResults = documentRepository.searchBooleanMode(mysqlQuery)
+            val esResults = documentESRepository.searchSimpleQueryStringOr(esQuery)
+            
+            println("[$description]")
+            println("  MySQL '$mysqlQuery' → ${mysqlResults.size}건")
+            println("  ES    '$esQuery' → ${esResults.size}건")
+            
+            // OR 검색은 둘 다 결과가 많아야 정상
+            val isCompatible = mysqlResults.isNotEmpty() && esResults.isNotEmpty()
+            println("  호환성: ${if (isCompatible) "✅" else "❌"}")
+            println()
+            
+            if (isCompatible) matchCount++
+        }
+        
+        println("OR 연산자 호환율: $matchCount/${testCases.size}")
+    }
+
+    @Test
+    @Order(24)
+    @DisplayName("NOT/제외 연산자: MySQL '-word' vs ES '-word'")
+    fun `test NOT operator comparison`() {
+        println("\n=== NOT/제외 연산자 비교 ===")
+        
+        // Spring은 포함하고 Boot는 제외
+        val mysqlInclude = documentRepository.searchBooleanMode("+Spring")
+        val mysqlExclude = documentRepository.searchBooleanMode("+Spring -Boot")
+        
+        val esInclude = documentESRepository.searchSimpleQueryString("+Spring")
+        val esExclude = documentESRepository.searchSimpleQueryString("+Spring -Boot")
+        
+        println("[Spring 포함, Boot 제외]")
+        println("  MySQL '+Spring' → ${mysqlInclude.size}건")
+        println("  MySQL '+Spring -Boot' → ${mysqlExclude.size}건: ${mysqlExclude.map { it.title }}")
+        println()
+        println("  ES '+Spring' → ${esInclude.size}건")
+        println("  ES '+Spring -Boot' → ${esExclude.size}건: ${esExclude.map { it.title }}")
+        
+        // 제외 후 결과가 줄어야 함
+        val mysqlWorking = mysqlExclude.size < mysqlInclude.size || mysqlExclude.none { it.title.contains("Boot") }
+        val esWorking = esExclude.size < esInclude.size || esExclude.none { it.title.contains("Boot") }
+        
+        println()
+        println("  MySQL 제외 동작: ${if (mysqlWorking) "✅" else "❌"}")
+        println("  ES 제외 동작: ${if (esWorking) "✅" else "❌"}")
+        println("  호환성: ${if (mysqlWorking && esWorking) "✅ 동일하게 동작" else "⚠️ 동작 차이"}")
+    }
+
+    @Test
+    @Order(25)
+    @DisplayName("와일드카드 연산자: MySQL 'word*' vs ES 'word*'")
+    fun `test wildcard operator comparison`() {
+        println("\n=== 와일드카드(*) 연산자 비교 ===")
+        
+        val testCases = listOf(
+            "프로그래*" to "프로그래밍",
+            "데이터*" to "데이터베이스",
+            "Spring*" to "Spring Boot",
+            "마이크로*" to "마이크로서비스"
+        )
+        
+        var matchCount = 0
+        
+        for ((query, expectedMatch) in testCases) {
+            val mysqlResults = documentRepository.searchBooleanMode(query)
+            val esResults = documentESRepository.searchSimpleQueryString(query)
+            
+            val mysqlFound = mysqlResults.any { it.title.contains(expectedMatch.split(" ")[0]) }
+            val esFound = esResults.any { it.title.contains(expectedMatch.split(" ")[0]) }
+            
+            println("'$query' → 기대: '$expectedMatch'")
+            println("  MySQL: ${if (mysqlFound) "✅" else "❌"} (${mysqlResults.size}건)")
+            println("  ES:    ${if (esFound) "✅" else "❌"} (${esResults.size}건)")
+            
+            if (mysqlFound && esFound) matchCount++
+            println()
+        }
+        
+        println("와일드카드 연산자 호환율: $matchCount/${testCases.size}")
+    }
+
+    @Test
+    @Order(26)
+    @DisplayName("구문(Phrase) 검색: MySQL '\"exact phrase\"' vs ES '\"exact phrase\"'")
+    fun `test phrase search comparison`() {
+        println("\n=== 구문(Phrase) 검색 비교 ===")
+        
+        val testCases = listOf(
+            "\"Spring Boot\"" to "Spring Boot 시작하기",
+            "\"검색 엔진\"" to "검색 엔진 최적화",
+            "\"데이터베이스 설계\"" to "데이터베이스 설계",
+            "\"클라우드 컴퓨팅\"" to "클라우드 컴퓨팅"
+        )
+        
+        var matchCount = 0
+        
+        for ((query, expectedDoc) in testCases) {
+            val mysqlResults = documentRepository.searchBooleanMode(query)
+            val esResults = documentESRepository.searchSimpleQueryString(query)
+            
+            println("구문 검색: $query")
+            println("  MySQL: ${mysqlResults.size}건 - ${mysqlResults.map { it.title }}")
+            println("  ES:    ${esResults.size}건 - ${esResults.map { it.title }}")
+            
+            val isCompatible = mysqlResults.isNotEmpty() && esResults.isNotEmpty()
+            println("  호환성: ${if (isCompatible) "✅" else "❌"}")
+            println()
+            
+            if (isCompatible) matchCount++
+        }
+        
+        println("구문 검색 호환율: $matchCount/${testCases.size}")
+    }
+
+    @Test
+    @Order(27)
+    @DisplayName("복합 연산자: AND + NOT 조합")
+    fun `test combined operators`() {
+        println("\n=== 복합 연산자 비교 (AND + NOT) ===")
+        
+        // 데이터베이스 관련 문서 중 MySQL 제외
+        val mysqlQuery = "+데이터베이스 -MySQL"
+        val esQuery = "+데이터베이스 -MySQL"
+        
+        val mysqlResults = documentRepository.searchBooleanMode(mysqlQuery)
+        val esResults = documentESRepository.searchSimpleQueryString(esQuery)
+        
+        println("[데이터베이스 포함, MySQL 제외]")
+        println("  MySQL '$mysqlQuery': ${mysqlResults.size}건")
+        mysqlResults.forEach { println("    - ${it.title}") }
+        println()
+        println("  ES '$esQuery': ${esResults.size}건")
+        esResults.forEach { println("    - ${it.title}") }
+        
+        // MySQL이 제외되었는지 확인
+        val mysqlExcluded = mysqlResults.none { it.title.contains("MySQL") || it.content.contains("MySQL") }
+        val esExcluded = esResults.none { it.title.contains("MySQL") || it.content.contains("MySQL") }
+        
+        println()
+        println("  MySQL 제외 성공: ${if (mysqlExcluded) "✅" else "❌"}")
+        println("  ES 제외 성공: ${if (esExcluded) "✅" else "❌"}")
+    }
+
+    @Test
+    @Order(28)
+    @DisplayName("ES 전용 기능: 퍼지 검색 (~)")
+    fun `test ES fuzzy search`() {
+        println("\n=== ES 전용 기능: 퍼지(Fuzzy) 검색 ===")
+        println("※ MySQL Boolean Mode는 퍼지 검색을 지원하지 않음")
+        
+        // 오타가 있는 검색어 테스트
+        val testCases = listOf(
+            "Springg~1" to "Spring (오타 1글자)",
+            "데이타~1" to "데이터 (오타 1글자)",
+            "Elasticserch~2" to "Elasticsearch (오타 2글자)"
+        )
+        
+        for ((query, description) in testCases) {
+            val esResults = documentESRepository.searchSimpleQueryString(query)
+            
+            println("'$query' ($description)")
+            println("  ES 결과: ${esResults.size}건")
+            if (esResults.isNotEmpty()) {
+                println("  매칭: ${esResults.take(3).map { it.title }}")
+            }
+            println()
+        }
+        
+        println("※ 퍼지 검색은 ES simple_query_string의 고유 기능")
+        println("※ MySQL에서는 SOUNDEX 또는 LIKE로 유사 기능 구현 필요")
+    }
+
+    @Test
+    @Order(29)
+    @DisplayName("ES 전용 기능: 근접 검색 (Proximity)")
+    fun `test ES proximity search`() {
+        println("\n=== ES 전용 기능: 근접(Proximity) 검색 ===")
+        println("※ MySQL Boolean Mode는 근접 검색을 지원하지 않음")
+        
+        // 단어 사이 거리 검색
+        val testCases = listOf(
+            "\"Spring Boot\"~0" to "정확히 붙어있음",
+            "\"Spring Java\"~5" to "5단어 이내",
+            "\"검색 최적화\"~3" to "3단어 이내"
+        )
+        
+        for ((query, description) in testCases) {
+            val esResults = documentESRepository.searchSimpleQueryString(query)
+            
+            println("'$query' ($description)")
+            println("  ES 결과: ${esResults.size}건")
+            if (esResults.isNotEmpty()) {
+                println("  매칭: ${esResults.take(3).map { it.title }}")
+            }
+            println()
+        }
+        
+        println("※ 근접 검색은 ES simple_query_string의 고유 기능")
+    }
+
+    @Test
+    @Order(30)
+    @DisplayName("검색 연산자 호환성 종합 결과")
+    fun `test search operators compatibility summary`() {
+        println("\n=== 검색 연산자 호환성 종합 테스트 ===")
+        
+        data class OperatorTest(
+            val name: String,
+            val mysqlQuery: String,
+            val esQuery: String
+        )
+        
+        val operatorTests = listOf(
+            OperatorTest("AND (+)", "+Spring +Boot", "+Spring +Boot"),
+            OperatorTest("OR", "Spring Kotlin", "Spring | Kotlin"),
+            OperatorTest("NOT (-)", "+Spring -Boot", "+Spring -Boot"),
+            OperatorTest("와일드카드 (*)", "데이터*", "데이터*"),
+            OperatorTest("구문 (\"\")", "\"Spring Boot\"", "\"Spring Boot\""),
+            OperatorTest("복합 (AND+NOT)", "+클라우드 -AWS", "+클라우드 -AWS")
+        )
+        
+        var compatible = 0
+        var partial = 0
+        var incompatible = 0
+        
+        for (test in operatorTests) {
+            val mysqlResults = documentRepository.searchBooleanMode(test.mysqlQuery)
+            val esResults = try {
+                if (test.name == "OR") {
+                    documentESRepository.searchSimpleQueryStringOr(test.esQuery)
+                } else {
+                    documentESRepository.searchSimpleQueryString(test.esQuery)
+                }
+            } catch (e: Exception) {
+                emptyList()
+            }
+            
+            val mysqlTitles = mysqlResults.map { it.title }.toSet()
+            val esTitles = esResults.map { it.title }.toSet()
+            
+            val status = when {
+                mysqlTitles == esTitles && mysqlTitles.isNotEmpty() -> {
+                    compatible++
+                    "✅ 완전 호환"
+                }
+                mysqlTitles.intersect(esTitles).isNotEmpty() -> {
+                    partial++
+                    "⚠️ 부분 호환"
+                }
+                mysqlResults.isNotEmpty() && esResults.isNotEmpty() -> {
+                    partial++
+                    "⚠️ 결과 상이"
+                }
+                else -> {
+                    incompatible++
+                    "❌ 미호환"
+                }
+            }
+            
+            println("${test.name}: $status")
+            println("  MySQL '${test.mysqlQuery}' → ${mysqlResults.size}건")
+            println("  ES    '${test.esQuery}' → ${esResults.size}건")
+            println()
+        }
+        
+        println("=" .repeat(60))
+        println("검색 연산자 호환성 결과:")
+        println("  ✅ 완전 호환: $compatible/${operatorTests.size}")
+        println("  ⚠️ 부분 호환: $partial/${operatorTests.size}")
+        println("  ❌ 미호환:    $incompatible/${operatorTests.size}")
+        println()
+        println("ES 전용 기능 (MySQL 미지원):")
+        println("  • 퍼지 검색 (word~N): 오타 허용 검색")
+        println("  • 근접 검색 (\"word1 word2\"~N): 단어 거리 지정")
+        println()
+        println("MySQL 전용 기능 (ES simple_query_string 미지원):")
+        println("  • 가중치 (>word, <word): 관련성 점수 조절")
+        println("=" .repeat(60))
+        
+        assertTrue(compatible + partial >= operatorTests.size / 2, 
+            "검색 연산자 호환율이 50% 이상이어야 함")
+    }
 }
