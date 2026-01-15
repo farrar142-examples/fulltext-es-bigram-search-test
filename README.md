@@ -360,6 +360,150 @@ ES:    두 토큰 모두 포함하는 문서 우선 (AND 성향)
 | 설정 용이성 | 서버 레벨 | 인덱스 레벨 | 🏆 ES |
 | 확장성 | 제한적 | 분산 가능 | 🏆 ES |
 
+---
+
+## 검색 연산자 비교
+
+### MySQL Boolean Mode vs ES simple_query_string
+
+두 시스템 모두 검색 연산자를 지원하지만, 구문과 동작에 차이가 있습니다.
+
+### 연산자 호환성 테이블
+
+| 연산자 | MySQL Boolean Mode | ES simple_query_string | 호환성 |
+|--------|-------------------|----------------------|--------|
+| **AND** | `+word` 또는 공백 | `+word` 또는 `+` | ✅ 동일 |
+| **OR** | 공백 (기본) | `\|` (파이프) | ⚠️ 구문 차이 |
+| **NOT/제외** | `-word` | `-word` | ✅ 동일 |
+| **와일드카드** | `word*` | `word*` | ✅ 동일 |
+| **구문검색** | `"exact phrase"` | `"exact phrase"` | ✅ 동일 |
+| **그룹화** | `(word1 word2)` | `(word1 \| word2)` | ⚠️ 구문 차이 |
+| **필수포함** | `+word` | `+word` | ✅ 동일 |
+| **가중치** | `>word` `<word` | 미지원 | ❌ MySQL만 |
+| **근접검색** | 미지원 | `"w1 w2"~N` | ❌ ES만 |
+| **퍼지검색** | 미지원 | `word~N` | ❌ ES만 |
+
+### 연산자별 사용 예시
+
+#### 1. AND 연산자 (필수 포함)
+
+```sql
+-- MySQL Boolean Mode
+SELECT * FROM documents 
+WHERE MATCH(title, content) AGAINST('+Spring +Boot' IN BOOLEAN MODE);
+
+-- ES simple_query_string
+{
+  "simple_query_string": {
+    "query": "+Spring +Boot",
+    "fields": ["title", "content"],
+    "default_operator": "AND"
+  }
+}
+```
+
+#### 2. OR 연산자
+
+```sql
+-- MySQL Boolean Mode (기본이 OR)
+SELECT * FROM documents 
+WHERE MATCH(title, content) AGAINST('Spring Kotlin' IN BOOLEAN MODE);
+
+-- ES simple_query_string (| 사용)
+{
+  "simple_query_string": {
+    "query": "Spring | Kotlin",
+    "fields": ["title", "content"],
+    "default_operator": "OR"
+  }
+}
+```
+
+#### 3. NOT/제외 연산자
+
+```sql
+-- MySQL Boolean Mode
+SELECT * FROM documents 
+WHERE MATCH(title, content) AGAINST('+Spring -Boot' IN BOOLEAN MODE);
+
+-- ES simple_query_string (동일)
+{
+  "simple_query_string": {
+    "query": "+Spring -Boot",
+    "fields": ["title", "content"]
+  }
+}
+```
+
+#### 4. 구문(Phrase) 검색
+
+```sql
+-- MySQL Boolean Mode
+SELECT * FROM documents 
+WHERE MATCH(title, content) AGAINST('"Spring Boot"' IN BOOLEAN MODE);
+
+-- ES simple_query_string (동일)
+{
+  "simple_query_string": {
+    "query": "\"Spring Boot\"",
+    "fields": ["title", "content"]
+  }
+}
+```
+
+### ES 전용 기능
+
+#### 퍼지(Fuzzy) 검색 - 오타 허용
+
+```json
+// "Springg" 오타를 "Spring"으로 매칭 (편집 거리 1)
+{
+  "simple_query_string": {
+    "query": "Springg~1",
+    "fields": ["title", "content"]
+  }
+}
+```
+
+#### 근접(Proximity) 검색 - 단어 거리 지정
+
+```json
+// "Spring"과 "Java"가 5단어 이내에 있는 문서
+{
+  "simple_query_string": {
+    "query": "\"Spring Java\"~5",
+    "fields": ["title", "content"]
+  }
+}
+```
+
+### MySQL 전용 기능
+
+#### 가중치 연산자
+
+```sql
+-- "Spring"은 높은 가중치, "Kotlin"은 낮은 가중치
+SELECT * FROM documents 
+WHERE MATCH(title, content) AGAINST('>Spring <Kotlin' IN BOOLEAN MODE);
+```
+
+### 검색 연산자 호환성 결론
+
+```
+┌────────────────────────────────────────────────────────────┐
+│              검색 연산자 호환성 종합 결과                    │
+├────────────────────────────────────────────────────────────┤
+│  ✅ 완전 호환: AND(+), NOT(-), 와일드카드(*), 구문("")     │
+│  ⚠️ 구문 차이: OR (MySQL: 공백, ES: |)                    │
+│  ❌ MySQL만: 가중치 (>, <)                                │
+│  ❌ ES만: 퍼지(~N), 근접검색("w1 w2"~N)                   │
+├────────────────────────────────────────────────────────────┤
+│  핵심 연산자는 호환되므로 대부분의 검색 요구사항 충족 가능   │
+└────────────────────────────────────────────────────────────┘
+```
+
+---
+
 ### 핵심 결론
 
 #### 1. MySQL N-gram과 ES Bi-Gram은 거의 동일하게 동작
