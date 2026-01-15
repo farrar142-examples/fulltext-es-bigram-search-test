@@ -1,41 +1,15 @@
-> Task :clean
 > Task :checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :processResources
-> Task :processTestResources NO-SOURCE
-> Task :compileKotlin
+> Task :compileKotlin UP-TO-DATE
 > Task :compileJava NO-SOURCE
-> Task :classes
-> Task :jar
-> Task :compileTestKotlin
+> Task :processResources UP-TO-DATE
+> Task :classes UP-TO-DATE
+> Task :jar UP-TO-DATE
+> Task :compileTestKotlin UP-TO-DATE
 > Task :compileTestJava NO-SOURCE
+> Task :processTestResources NO-SOURCE
 > Task :testClasses UP-TO-DATE
-OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+> Task :test UP-TO-DATE
 
-> Task :test
-
-FullTextSearchCompatibilityTest > 한글 검색: MySQL ngram vs ES Bi-Gram - 부분 문자열 매칭 FAILED
-    org.opentest4j.AssertionFailedError at FullTextSearchCompatibilityTest.kt:210
-
-2026-01-15T21:13:26.747+09:00  INFO 9684 --- [Back] [ionShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
-2026-01-15T21:13:26.748+09:00 DEBUG 9684 --- [Back] [ionShutdownHook] org.hibernate.SQL                        : 
-    drop table if exists documents
-Hibernate: 
-    drop table if exists documents
-2026-01-15T21:13:26.857+09:00  INFO 9684 --- [Back] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
-2026-01-15T21:13:26.863+09:00  INFO 9684 --- [Back] [ionShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.
-
-> Task :test FAILED
-
-19 tests completed, 1 failed
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':test'.
-> There were failing tests. See the report at: file:///D:/server/examples/bigram-fulltextsearch-compatibility-test/build/reports/tests/test/index.html
-
-* Try:
-> Run with --scan to generate a Build Scan (powered by Develocity).
-
-BUILD FAILED in 11s
-6 actionable tasks: 6 executed
+BUILD SUCCESSFUL in 1s
+5 actionable tasks: 5 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.2.1/userguide/configuration_cache_enabling.html
