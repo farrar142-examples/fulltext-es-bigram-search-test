@@ -1,3 +1,4 @@
+[Branch](https://github.com/farrar142-examples/fulltext-es-bigram-search-test)
 # MySQL Full-Text Search vs Elasticsearch Bi-Gram 종합 비교
 
 이 프로젝트는 **MySQL Full-Text Search**와 **Elasticsearch Bi-Gram 분석기**의 호환성을 테스트합니다.
