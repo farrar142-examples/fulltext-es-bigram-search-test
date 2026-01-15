@@ -1,0 +1,17 @@
+{
+  "properties": {
+    "title": {
+      "type": "text",
+      "analyzer": "bigram_analyzer",
+      "search_analyzer": "bigram_analyzer"
+    },
+    "content": {
+      "type": "text",
+      "analyzer": "bigram_analyzer",
+      "search_analyzer": "bigram_analyzer"
+    },
+    "category": {
+      "type": "keyword"
+    }
+  }
+}

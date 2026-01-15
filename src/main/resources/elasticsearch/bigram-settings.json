@@ -1,0 +1,19 @@
+{
+  "analysis": {
+    "tokenizer": {
+      "bigram_tokenizer": {
+        "type": "ngram",
+        "min_gram": 2,
+        "max_gram": 2,
+        "token_chars": ["letter", "digit"]
+      }
+    },
+    "analyzer": {
+      "bigram_analyzer": {
+        "type": "custom",
+        "tokenizer": "bigram_tokenizer",
+        "filter": ["lowercase"]
+      }
+    }
+  }
+}
