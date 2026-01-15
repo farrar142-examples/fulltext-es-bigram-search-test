@@ -12,12 +12,12 @@ import org.springframework.data.elasticsearch.client.elc.ElasticsearchTemplate
 import org.springframework.jdbc.core.JdbcTemplate
 
 /**
- * MySQL Full-Text Search (기본 파서) vs Elasticsearch Bi-Gram Search 호환성 테스트
+ * MySQL Full-Text Search (N-gram 파서) vs Elasticsearch Bi-Gram Search 호환성 테스트
  * 
- * 목적: Elasticsearch의 Bi-Gram 검색이 MySQL Full-Text Search(기본 파서)의 기능들을
+ * 목적: Elasticsearch의 Bi-Gram 검색이 MySQL Full-Text Search(N-gram 파서)의 기능들을
  * 복잡한 쿼리 없이 단순한 match/terms 쿼리만으로 대체할 수 있는지 검증
  * 
- * MySQL 기본 파서: 공백 기준 토큰화 (영어에 최적화)
+ * MySQL N-gram 파서: 2글자 단위 토큰화 (ngram_token_size=2)
  * ES Bi-Gram: 2글자 단위 토큰화 (한글/CJK에 최적화)
  * 
  * 사전 조건: docker-compose up -d 로 MySQL과 Elasticsearch가 실행 중이어야 함
@@ -122,15 +122,15 @@ class FullTextSearchCompatibilityTest {
 
     private fun setupMySqlFullTextIndex() {
         try {
-            // 기본 파서 사용 (공백 기준 토큰화) - N-gram 파서 제거
+            // N-gram 파서 사용 (2글자 단위 토큰화) - 한글 검색 최적화
             jdbcTemplate.execute("""
-                ALTER TABLE documents ADD FULLTEXT INDEX ft_title_content (title, content)
+                ALTER TABLE documents ADD FULLTEXT INDEX ft_title_content (title, content) WITH PARSER ngram
             """)
             jdbcTemplate.execute("""
-                ALTER TABLE documents ADD FULLTEXT INDEX ft_title (title)
+                ALTER TABLE documents ADD FULLTEXT INDEX ft_title (title) WITH PARSER ngram
             """)
             jdbcTemplate.execute("""
-                ALTER TABLE documents ADD FULLTEXT INDEX ft_content (content)
+                ALTER TABLE documents ADD FULLTEXT INDEX ft_content (content) WITH PARSER ngram
             """)
         } catch (e: Exception) {
             println("Full-Text Index 생성 중 오류 (이미 존재할 수 있음): ${e.message}")
@@ -192,31 +192,29 @@ class FullTextSearchCompatibilityTest {
         assertTrue(esTitles.any { it.contains("Spring") })
     }
 
-    // ==================== 테스트 2: 한글 검색 (기본 파서의 한계) ====================
+    // ==================== 테스트 2: 한글 검색 (N-gram vs Bi-Gram) ====================
 
     @Test
     @Order(2)
-    @DisplayName("한글 검색: MySQL 기본 파서 vs ES Bi-Gram - 부분 문자열 매칭")
+    @DisplayName("한글 검색: MySQL N-gram vs ES Bi-Gram - 부분 문자열 매칭")
     fun `test korean partial search`() {
         val keyword = "한글"
         
-        // MySQL 기본 파서 Full-Text Search (공백 기준 토큰화)
+        // MySQL N-gram Full-Text Search (2글자 단위 토큰화)
         val mysqlResults = documentRepository.searchBooleanMode(keyword)
         
         // Elasticsearch Bi-Gram match
         val esResults = documentESRepository.findByTitleOrContent(keyword, keyword)
         
         println("=== 한글 검색: '$keyword' ===")
-        println("MySQL 기본파서 결과 (${mysqlResults.size}건): ${mysqlResults.map { it.title }}")
+        println("MySQL N-gram 결과 (${mysqlResults.size}건): ${mysqlResults.map { it.title }}")
         println("ES Bi-Gram 결과 (${esResults.size}건): ${esResults.map { it.title }}")
         
-        // 기본 파서는 공백 기준으로만 토큰화하므로 한글 검색이 잘 안됨
-        // ES Bi-Gram은 2글자 단위로 토큰화하므로 한글 부분 검색 가능
-        println("※ MySQL 기본 파서는 공백 기준 토큰화 → '한글'이라는 독립된 단어가 없으면 검색 불가")
-        println("※ ES Bi-Gram은 '한글' 토큰이 '한글 검색 테스트' 등에서 매칭됨")
+        // N-gram과 Bi-Gram 모두 2글자 단위 토큰화로 동일한 결과 기대
+        println("※ MySQL N-gram과 ES Bi-Gram 모두 2글자 토큰화 → 동일한 결과 기대")
         
+        assertTrue(mysqlResults.isNotEmpty(), "MySQL N-gram은 한글 검색이 가능해야 함")
         assertTrue(esResults.isNotEmpty(), "ES Bi-Gram은 한글 부분 검색이 가능해야 함")
-        // MySQL 기본 파서는 결과가 없을 수 있음 (정상)
     }
 
     @Test
