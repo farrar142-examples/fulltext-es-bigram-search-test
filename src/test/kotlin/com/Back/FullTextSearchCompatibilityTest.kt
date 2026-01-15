@@ -237,10 +237,54 @@ class FullTextSearchCompatibilityTest {
             "N-gram/Bi-gram으로 부분 문자열 검색이 가능해야 함")
     }
 
+    @Test
+    @Order(4)
+    @DisplayName("MySQL 기본 파서 와일드카드 부분 검색: '프로그래*' (Partial Matching)")
+    fun `test mysql wildcard partial matching`() {
+        println("=== MySQL 기본 파서 와일드카드 부분 검색 테스트 ===")
+        
+        // 와일드카드를 사용한 부분 검색 테스트
+        val testCases = listOf(
+            "프로그래*" to "프로그래밍",      // 한글 접두사 검색
+            "Spring*" to "Spring Boot",      // 영어 접두사 검색
+            "데이터*" to "데이터베이스",      // 한글 접두사 검색
+            "클라우드*" to "클라우드 컴퓨팅", // 한글 접두사 검색
+            "마이크로*" to "마이크로서비스"   // 긴 한글 접두사
+        )
+        
+        println("\n[MySQL 기본 파서 + 와일드카드(*) 부분 검색]")
+        var successCount = 0
+        
+        for ((searchKeyword, expectedMatch) in testCases) {
+            val mysqlResults = documentRepository.searchBooleanMode(searchKeyword)
+            val found = mysqlResults.any { it.title.contains(expectedMatch.split(" ")[0]) || it.content.contains(expectedMatch.split(" ")[0]) }
+            
+            println("  '$searchKeyword' → ${if (mysqlResults.isNotEmpty()) "✅" else "❌"} MySQL (${mysqlResults.size}건): ${mysqlResults.take(3).map { it.title }}")
+            
+            if (mysqlResults.isNotEmpty()) successCount++
+        }
+        
+        println("\n[와일드카드 부분 검색 성공률: $successCount/${testCases.size}]")
+        
+        // ES Bi-Gram과 비교 (와일드카드 없이 동일한 결과 나오는지)
+        println("\n[ES Bi-Gram 비교 (와일드카드 없이)]")
+        for ((searchKeyword, _) in testCases) {
+            val keywordWithoutWildcard = searchKeyword.removeSuffix("*")
+            val esResults = documentESRepository.findByTitleOrContent(keywordWithoutWildcard, keywordWithoutWildcard)
+            val mysqlResults = documentRepository.searchBooleanMode(searchKeyword)
+            
+            println("  '$keywordWithoutWildcard': MySQL와일드카드(${mysqlResults.size}건) vs ES(${esResults.size}건)")
+        }
+        
+        println("\n※ MySQL 기본 파서 + 와일드카드(*) = 접두사(prefix) 검색만 가능")
+        println("※ ES Bi-Gram = 위치에 상관없이 부분 문자열 검색 가능")
+        println("※ '*프로그래' (접미사 검색)은 MySQL 기본 파서에서 불가능!")
+    }
+
     // ==================== 테스트 3: Boolean 모드 vs match 쿼리 ====================
 
     @Test
-    @Order(4)
+    @Order(5)
     @DisplayName("포함 검색: MySQL Boolean '+단어' vs ES match (AND 조건)")
     fun `test must include search`() {
         // MySQL: Boolean 모드에서 +는 반드시 포함
