@@ -30,40 +30,13 @@
 # 1. Docker Compose로 MySQL과 Elasticsearch 실행
 docker-compose up -d
 
-# 2. Elasticsearch 인덱스 생성 (Bi-Gram 분석기 설정)
-curl -X PUT "http://localhost:9200/documents" -H "Content-Type: application/json" -d '{
-  "settings": {
-    "analysis": {
-      "tokenizer": {
-        "bigram_tokenizer": {
-          "type": "ngram",
-          "min_gram": 2,
-          "max_gram": 2,
-          "token_chars": ["letter", "digit"]
-        }
-      },
-      "analyzer": {
-        "bigram_analyzer": {
-          "type": "custom",
-          "tokenizer": "bigram_tokenizer",
-          "filter": ["lowercase"]
-        }
-      }
-    }
-  },
-  "mappings": {
-    "properties": {
-      "title": { "type": "text", "analyzer": "bigram_analyzer" },
-      "content": { "type": "text", "analyzer": "bigram_analyzer" },
-      "category": { "type": "keyword" }
-    }
-  }
-}'
-
-# 3. 브랜치 선택 후 테스트 실행
+# 2. 브랜치 선택 후 테스트 실행
 git checkout Mysql-Default   # 또는 Mysql-Bigram
 ./gradlew test
 ```
+
+> 💡 **참고**: Elasticsearch 인덱스는 Spring Data Elasticsearch가 `DocumentES` 엔티티의 
+> `@Document`, `@Setting` 어노테이션을 기반으로 **자동 생성**합니다.
 
 ---
 
